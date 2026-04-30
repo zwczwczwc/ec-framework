@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ec-framework Control Plane</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-muted: #8b949e;
+  --accent: #58a6ff;
+  --green: #3fb950;
+  --yellow: #d29922;
+  --red: #f85149;
+  --purple: #bc8cff;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+header h1 { font-size: 18px; font-weight: 600; }
+header .badge { font-size: 11px; padding: 2px 8px; border-radius: 12px; background: var(--accent); color: var(--bg); font-weight: 600; }
+nav { display: flex; gap: 4px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+nav button { background: transparent; border: 1px solid transparent; color: var(--text-muted); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+nav button:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+nav button.active { color: var(--accent); border-color: var(--accent); background: rgba(88,166,255,0.1); }
+main { padding: 20px 24px; }
+section { display: none; }
+section.active { display: block; }
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.stat-card .label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.stat-card .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.2); }
+td { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid var(--border); }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(255,255,255,0.02); }
+.badge-state { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+.badge-green { background: rgba(63,185,80,0.15); color: var(--green); }
+.badge-yellow { background: rgba(210,153,34,0.15); color: var(--yellow); }
+.badge-red { background: rgba(248,81,73,0.15); color: var(--red); }
+.badge-blue { background: rgba(88,166,255,0.15); color: var(--accent); }
+.badge-purple { background: rgba(188,140,255,0.15); color: var(--purple); }
+.actions { display: flex; gap: 6px; }
+.btn { padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; font-size: 12px; }
+.btn:hover { background: rgba(255,255,255,0.05); }
+.btn-approve { border-color: var(--green); color: var(--green); }
+.btn-reject { border-color: var(--red); color: var(--red); }
+.btn-execute { border-color: var(--accent); color: var(--accent); }
+.empty { text-align: center; padding: 40px; color: var(--text-muted); }
+.filter-row { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+.filter-row select, .filter-row input { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.filter-row label { font-size: 12px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ec-framework</h1>
+  <span class="badge">Control Plane</span>
+</header>
+<nav id="nav">
+  <button class="active" data-tab="overview">Overview</button>
+  <button data-tab="nodes">Nodes</button>
+  <button data-tab="tasks">Tasks</button>
+  <button data-tab="governance">Governance</button>
+  <button data-tab="installs">Installs</button>
+  <button data-tab="audit">Audit</button>
+  <button data-tab="packages">Packages</button>
+</nav>
+<main>
+  <section id="overview" class="active">
+    <div class="stats-row" id="overview-stats"></div>
+  </section>
+  <section id="nodes">
+    <div class="filter-row">
+      <label>Lifecycle:</label><select id="node-lifecycle"><option value="">All</option><option value="registered">registered</option><option value="active">active</option><option value="draining">draining</option><option value="retired">retired</option></select>
+      <label>Health:</label><select id="node-health"><option value="">All</option><option value="healthy">healthy</option><option value="degraded">degraded</option><option value="unhealthy">unhealthy</option></select>
+      <button class="btn" onclick="loadNodes()">Filter</button>
+    </div>
+    <table><thead><tr><th>ID</th><th>Kind</th><th>Adapter</th><th>Lifecycle</th><th>Health</th><th>Last Seen</th></tr></thead><tbody id="nodes-body"></tbody></table>
+  </section>
+  <section id="tasks">
+    <div class="filter-row">
+      <label>State:</label><select id="task-state"><option value="">All</option><option value="created">created</option><option value="dispatched">dispatched</option><option value="executing">executing</option><option value="completed">completed</option><option value="failed">failed</option><option value="cancelled">cancelled</option></select>
+      <label>Limit:</label><input id="task-limit" type="number" value="50" min="1" max="200" style="width:70px">
+      <button class="btn" onclick="loadTasks()">Filter</button>
+    </div>
+    <table><thead><tr><th>ID</th><th>Type</th><th>State</th><th>Owner</th><th>Created</th></tr></thead><tbody id="tasks-body"></tbody></table>
+  </section>
+  <section id="governance">
+    <div class="filter-row">
+      <label>Action:</label><select id="gov-action"><option value="">All</option><option value="install">install</option><option value="rollback">rollback</option><option value="node_isolate">node_isolate</option><option value="node_replace">node_replace</option><option value="force_leave">force_leave</option></select>
+      <label>Status:</label><select id="gov-status"><option value="">All</option><option value="proposed">proposed</option><option value="approved">approved</option><option value="executed">executed</option><option value="rejected">rejected</option><option value="failed">failed</option></select>
+      <button class="btn" onclick="loadGovernance()">Filter</button>
+    </div>
+    <table><thead><tr><th>ID</th><th>Action</th><th>Target</th><th>Actor</th><th>Status</th><th>Proposed</th><th>Actions</th></tr></thead><tbody id="gov-body"></tbody></table>
+  </section>
+  <section id="installs">
+    <table><thead><tr><th>ID</th><th>Package</th><th>Node</th><th>State</th><th>Created</th></tr></thead><tbody id="installs-body"></tbody></table>
+  </section>
+  <section id="audit">
+    <table><thead><tr><th>ID</th><th>Type</th><th>Actor</th><th>Target</th><th>Time</th></tr></thead><tbody id="audit-body"></tbody></table>
+  </section>
+  <section id="packages">
+    <table><thead><tr><th>Name</th><th>Latest</th><th>Description</th><th>Updated</th></tr></thead><tbody id="packages-body"></tbody></table>
+  </section>
+</main>
+<script>
+const API = '';
+function badge(cls, text) { return `<span class="badge-state badge-${cls}">${text}</span>`; }
+function stateBadge(state) {
+  const m = { healthy:'green', active:'green', registered:'blue', completed:'green', approved:'green', executed:'green',
+    degraded:'yellow', draining:'yellow', executing:'yellow', dispatched:'yellow', proposed:'yellow',
+    unhealthy:'red', retired:'red', failed:'red', rejected:'red', cancelled:'red' };
+  return badge(m[state]||'blue', state);
+}
+function timeAgo(t) {
+  if (!t) return '-';
+  const d = new Date(t), s = Math.floor((Date.now()-d)/1000);
+  if (s < 60) return s+'s ago'; if (s < 3600) return Math.floor(s/60)+'m ago';
+  if (s < 86400) return Math.floor(s/3600)+'h ago'; return Math.floor(s/86400)+'d ago';
+}
+async function api(path) { const r = await fetch(API+path); return r.json(); }
+
+async function loadOverview() {
+  const [ns,ts,is] = await Promise.all([api('/nodes/stats'),api('/tasks/stats'),api('/installs/stats')]);
+  const el = document.getElementById('overview-stats');
+  el.innerHTML = `
+    <div class="stat-card"><div class="label">Nodes</div><div class="value">${ns.total||0}</div></div>
+    <div class="stat-card"><div class="label">Healthy</div><div class="value" style="color:var(--green)">${ns.healthy||0}</div></div>
+    <div class="stat-card"><div class="label">Tasks</div><div class="value">${ts.total||0}</div></div>
+    <div class="stat-card"><div class="label">Running</div><div class="value" style="color:var(--yellow)">${ts.executing||0}</div></div>
+    <div class="stat-card"><div class="label">Installs</div><div class="value">${is.total||0}</div></div>
+    <div class="stat-card"><div class="label">Completed</div><div class="value" style="color:var(--green)">${is.completed||0}</div></div>`;
+}
+
+async function loadNodes() {
+  const lc = document.getElementById('node-lifecycle').value;
+  const hp = document.getElementById('node-health').value;
+  let url = '/nodes?';
+  if (lc) url += 'lifecycle_state='+lc+'&';
+  if (hp) url += 'health_state='+hp+'&';
+  const nodes = await api(url);
+  const body = document.getElementById('nodes-body');
+  if (!nodes.length) { body.innerHTML = '<tr><td colspan="6" class="empty">No nodes found</td></tr>'; return; }
+  body.innerHTML = nodes.map(n => `<tr><td>${n.node_id}</td><td>${n.node_kind}</td><td>${n.adapter_type}</td><td>${stateBadge(n.lifecycle_state)}</td><td>${stateBadge(n.health_state)}</td><td>${timeAgo(n.last_seen_at)}</td></tr>`).join('');
+}
+
+async function loadTasks() {
+  const st = document.getElementById('task-state').value;
+  const lim = document.getElementById('task-limit').value;
+  let url = '/tasks?';
+  if (st) url += 'state='+st+'&';
+  if (lim) url += 'limit='+lim+'&';
+  const tasks = await api(url);
+  const body = document.getElementById('tasks-body');
+  if (!tasks.length) { body.innerHTML = '<tr><td colspan="5" class="empty">No tasks found</td></tr>'; return; }
+  body.innerHTML = tasks.map(t => `<tr><td style="font-family:monospace;font-size:12px">${t.task_id.substring(0,12)}...</td><td>${t.task_type}</td><td>${stateBadge(t.current_state)}</td><td>${t.owner_node_id||'-'}</td><td>${timeAgo(t.created_at)}</td></tr>`).join('');
+}
+
+async function loadGovernance() {
+  const act = document.getElementById('gov-action').value;
+  const st = document.getElementById('gov-status').value;
+  let url = '/governance/records?';
+  if (act) url += 'action='+act+'&';
+  if (st) url += 'status='+st+'&';
+  const records = await api(url);
+  const body = document.getElementById('gov-body');
+  if (!records.length) { body.innerHTML = '<tr><td colspan="7" class="empty">No governance records</td></tr>'; return; }
+  body.innerHTML = records.map(r => {
+    let actions = '';
+    if (r.status === 'proposed') {
+      actions = `<div class="actions"><button class="btn btn-approve" onclick="govAction('${r.record_id}','approve')">Approve</button><button class="btn btn-reject" onclick="govAction('${r.record_id}','reject')">Reject</button></div>`;
+    } else if (r.status === 'approved') {
+      actions = `<div class="actions"><button class="btn btn-execute" onclick="govAction('${r.record_id}','execute')">Execute</button></div>`;
+    }
+    return `<tr><td style="font-family:monospace;font-size:12px">${r.record_id.substring(0,16)}...</td><td>${r.action}</td><td>${r.target_type}/${r.target_id.substring(0,12)}</td><td>${r.actor}</td><td>${stateBadge(r.status)}</td><td>${timeAgo(r.proposed_at)}</td><td>${actions}</td></tr>`;
+  }).join('');
+}
+
+async function govAction(id, action) {
+  const body = action === 'approve' ? {approved_by:'dashboard'} : action === 'reject' ? {approved_by:'dashboard',reason:'rejected via dashboard'} : {result:'executed via dashboard'};
+  await fetch(API+'/governance/records/'+id+'/'+action, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  loadGovernance();
+}
+
+async function loadInstalls() {
+  const records = await api('/installs/');
+  const body = document.getElementById('installs-body');
+  if (!records.length) { body.innerHTML = '<tr><td colspan="5" class="empty">No install records</td></tr>'; return; }
+  body.innerHTML = records.map(r => `<tr><td style="font-family:monospace;font-size:12px">${r.install_id.substring(0,12)}...</td><td>${r.package_ref}</td><td>${r.target_node_id}</td><td>${stateBadge(r.execution_state)}</td><td>${timeAgo(r.created_at)}</td></tr>`).join('');
+}
+
+async function loadAudit() {
+  const events = await api('/audit/events');
+  const body = document.getElementById('audit-body');
+  if (!events.length) { body.innerHTML = '<tr><td colspan="5" class="empty">No audit events</td></tr>'; return; }
+  body.innerHTML = events.map(e => `<tr><td style="font-family:monospace;font-size:12px">${e.event_id.substring(0,16)}...</td><td>${e.event_type}</td><td>${e.actor}</td><td>${e.target_type}/${e.target_id.substring(0,12)}</td><td>${timeAgo(e.timestamp)}</td></tr>`).join('');
+}
+
+async function loadPackages() {
+  const pkgs = await api('/packages');
+  const body = document.getElementById('packages-body');
+  if (!pkgs.length) { body.innerHTML = '<tr><td colspan="4" class="empty">No packages</td></tr>'; return; }
+  body.innerHTML = pkgs.map(p => `<tr><td>${p.name}</td><td>${p.latest_version||'-'}</td><td>${p.description||'-'}</td><td>${timeAgo(p.updated_at)}</td></tr>`).join('');
+}
+
+const loaders = { overview:loadOverview, nodes:loadNodes, tasks:loadTasks, governance:loadGovernance, installs:loadInstalls, audit:loadAudit, packages:loadPackages };
+
+document.getElementById('nav').addEventListener('click', e => {
+  if (e.target.tagName !== 'BUTTON') return;
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  e.target.classList.add('active');
+  document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+  const tab = e.target.dataset.tab;
+  document.getElementById(tab).classList.add('active');
+  loaders[tab]();
+});
+
+loadOverview();
+</script>
+</body>
+</html>

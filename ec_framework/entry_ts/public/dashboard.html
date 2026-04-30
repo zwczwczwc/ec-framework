@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ec-framework Control Plane</title>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --border: #2a2d37;
+  --text: #e1e4ea;
+  --text-dim: #8b8fa3;
+  --green: #22c55e;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --blue: #3b82f6;
+  --blue-dim: rgba(59, 130, 246, 0.12);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+h1 { font-size: 1.4rem; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+h1 span { color: var(--blue); }
+.section { margin-bottom: 24px; }
+.section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); margin-bottom: 10px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.card h3 { font-size: 0.95rem; margin-bottom: 6px; }
+.card p { font-size: 0.8rem; color: var(--text-dim); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 500; }
+.badge.healthy { background: rgba(34, 197, 94, 0.15); color: var(--green); }
+.badge.degraded { background: rgba(245, 158, 11, 0.15); color: var(--amber); }
+.badge.unhealthy { background: rgba(239, 68, 68, 0.15); color: var(--red); }
+.badge.unknown { background: rgba(139, 143, 163, 0.15); color: var(--text-dim); }
+.health-stats { display: flex; gap: 12px; flex-wrap: wrap; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 24px; text-align: center; }
+.stat .num { font-size: 1.8rem; font-weight: 700; }
+.stat .label { font-size: 0.75rem; color: var(--text-dim); margin-top: 4px; }
+.stat.healthy .num { color: var(--green); }
+.stat.degraded .num { color: var(--amber); }
+.stat.unhealthy .num { color: var(--red); }
+.stat.unknown .num { color: var(--text-dim); }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+td { font-size: 0.85rem; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+tr:last-child td { border-bottom: none; }
+#loading { text-align: center; padding: 40px; color: var(--text-dim); }
+.error { color: var(--red); text-align: center; padding: 20px; }
+.refresh { position: fixed; top: 24px; right: 24px; background: var(--blue); color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 0.8rem; }
+.refresh:hover { opacity: 0.85; }
+.refresh:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<h1><span>ec</span>-framework Control Plane</h1>
+<button class="refresh" id="refreshBtn" onclick="loadAll()">Refresh</button>
+<div id="loading">Loading...</div>
+<div id="content" style="display:none">
+  <div class="section">
+    <h2>Federation Health</h2>
+    <div class="health-stats" id="healthStats"></div>
+  </div>
+  <div class="section">
+    <h2>Nodes</h2>
+    <div id="nodesContent"></div>
+  </div>
+  <div class="section">
+    <h2>Tasks</h2>
+    <div id="tasksContent"></div>
+  </div>
+  <div class="section">
+    <h2>Installs</h2>
+    <div id="installsContent"></div>
+  </div>
+  <div class="section">
+    <h2>Governance Records</h2>
+    <div id="governanceContent"></div>
+  </div>
+</div>
+
+<script>
+const RUNTIME_URL = '__RUNTIME_URL__';
+
+async function fetchJSON(path) {
+  const res = await fetch(`${RUNTIME_URL}${path}`);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+function healthBadge(state) {
+  const s = state || 'unknown';
+  return `<span class="badge ${s}">${s}</span>`;
+}
+
+async function loadHealth() {
+  try {
+    const data = await fetchJSON('/health/aggregate');
+    document.getElementById('healthStats').innerHTML = `
+      <div class="stat total"><div class="num">${data.total}</div><div class="label">Total</div></div>
+      <div class="stat healthy"><div class="num">${data.healthy}</div><div class="label">Healthy</div></div>
+      <div class="stat degraded"><div class="num">${data.degraded}</div><div class="label">Degraded</div></div>
+      <div class="stat unhealthy"><div class="num">${data.unhealthy}</div><div class="label">Unhealthy</div></div>
+      <div class="stat unknown"><div class="num">${data.unknown}</div><div class="label">Unknown</div></div>
+    `;
+  } catch (e) {
+    document.getElementById('healthStats').innerHTML = `<div class="error">Failed to load health data: ${e.message}</div>`;
+  }
+}
+
+async function loadNodes() {
+  try {
+    const nodes = await fetchJSON('/nodes');
+    if (!nodes || nodes.length === 0) {
+      document.getElementById('nodesContent').innerHTML = '<p style="color:var(--text-dim)">No nodes registered</p>';
+      return;
+    }
+    let html = '<table><tr><th>ID</th><th>Kind</th><th>Adapter</th><th>Display</th><th>Lifecycle</th><th>Health</th></tr>';
+    for (const n of nodes) {
+      html += `<tr>
+        <td><code>${n.node_id}</code></td>
+        <td>${n.node_kind || '-'}</td>
+        <td>${n.adapter_type || '-'}</td>
+        <td>${n.display_name || '-'}</td>
+        <td>${n.lifecycle_state || '-'}</td>
+        <td>${healthBadge(n.health_state)}</td>
+      </tr>`;
+    }
+    html += '</table>';
+    document.getElementById('nodesContent').innerHTML = html;
+  } catch (e) {
+    document.getElementById('nodesContent').innerHTML = `<div class="error">Failed to load nodes: ${e.message}</div>`;
+  }
+}
+
+async function loadTasks() {
+  try {
+    const tasks = await fetchJSON('/tasks');
+    if (!tasks || tasks.length === 0) {
+      document.getElementById('tasksContent').innerHTML = '<p style="color:var(--text-dim)">No tasks</p>';
+      return;
+    }
+    let html = `<table><tr><th>Task ID</th><th>Type</th><th>State</th><th>Owner</th><th>Created</th></tr>`;
+    for (const t of tasks.slice(0, 50)) {
+      const stateClass = t.current_state === 'completed' ? 'healthy' : t.current_state === 'failed' ? 'unhealthy' : t.current_state === 'in_progress' ? 'degraded' : 'unknown';
+      html += `<tr>
+        <td><code title="${t.task_id}">${t.task_id.slice(0, 24)}...</code></td>
+        <td>${t.task_type || '-'}</td>
+        <td><span class="badge ${stateClass}">${t.current_state || '-'}</span></td>
+        <td>${t.owner_node_id || '-'}</td>
+        <td>${t.created_at ? new Date(t.created_at).toLocaleTimeString() : '-'}</td>
+      </tr>`;
+    }
+    html += '</table>';
+    if (tasks.length > 50) {
+      html += `<p style="color:var(--text-dim);margin-top:8px">Showing first 50 of ${tasks.length} tasks</p>`;
+    }
+    document.getElementById('tasksContent').innerHTML = html;
+  } catch (e) {
+    document.getElementById('tasksContent').innerHTML = `<div class="error">Failed to load tasks: ${e.message}</div>`;
+  }
+}
+
+async function loadAll() {
+  const btn = document.getElementById('refreshBtn');
+  btn.disabled = true;
+  await Promise.all([loadHealth(), loadNodes(), loadTasks(), loadInstalls(), loadGovernance()]);
+  btn.disabled = false;
+}
+
+async function loadInstalls() {
+  try {
+    const records = await fetchJSON('/installs/');
+    if (!records || records.length === 0) {
+      document.getElementById('installsContent').innerHTML = '<p style="color:var(--text-dim)">No install records</p>';
+      return;
+    }
+    let html = '<table><tr><th>Install ID</th><th>Package</th><th>Target</th><th>State</th><th>Created</th></tr>';
+    for (const r of records.slice(0, 30)) {
+      const stateClass = r.execution_state === 'completed' ? 'healthy' : r.execution_state === 'failed' ? 'unhealthy' : r.execution_state === 'rolled_back' ? 'degraded' : 'unknown';
+      html += `<tr>
+        <td><code title="${r.install_id}">${r.install_id.slice(0, 20)}...</code></td>
+        <td>${r.package_ref || '-'}</td>
+        <td>${r.target_node_id || '-'}</td>
+        <td><span class="badge ${stateClass}">${r.execution_state || '-'}</span></td>
+        <td>${r.created_at ? new Date(r.created_at).toLocaleTimeString() : '-'}</td>
+      </tr>`;
+    }
+    html += '</table>';
+    document.getElementById('installsContent').innerHTML = html;
+  } catch (e) {
+    document.getElementById('installsContent').innerHTML = `<div class="error">Failed to load installs: ${e.message}</div>`;
+  }
+}
+
+async function loadGovernance() {
+  try {
+    const records = await fetchJSON('/governance/records');
+    if (!records || records.length === 0) {
+      document.getElementById('governanceContent').innerHTML = '<p style="color:var(--text-dim)">No governance records</p>';
+      return;
+    }
+    let html = '<table><tr><th>Record ID</th><th>Action</th><th>Target</th><th>Actor</th><th>Status</th><th>Proposed</th></tr>';
+    for (const r of records.slice(0, 30)) {
+      const stateClass = r.status === 'executed' ? 'healthy' : r.status === 'failed' ? 'unhealthy' : 'unknown';
+      html += `<tr>
+        <td><code title="${r.record_id}">${r.record_id.slice(0, 20)}...</code></td>
+        <td>${r.action || '-'}</td>
+        <td>${r.target_type}/${r.target_id || '-'}</td>
+        <td>${r.actor || '-'}</td>
+        <td><span class="badge ${stateClass}">${r.status || '-'}</span></td>
+        <td>${r.proposed_at ? new Date(r.proposed_at).toLocaleTimeString() : '-'}</td>
+      </tr>`;
+    }
+    html += '</table>';
+    document.getElementById('governanceContent').innerHTML = html;
+  } catch (e) {
+    document.getElementById('governanceContent').innerHTML = `<div class="error">Failed to load governance: ${e.message}</div>`;
+  }
+}
+
+document.getElementById('loading').style.display = 'none';
+document.getElementById('content').style.display = 'block';
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+FROM node:22-alpine
+WORKDIR /app
+COPY ec_framework/entry_ts/package.json /app/package.json
+COPY ec_framework/entry_ts/tsconfig.json /app/tsconfig.json
+COPY ec_framework/entry_ts/vitest.config.ts /app/vitest.config.ts
+COPY ec_framework/entry_ts/http /app/http
+RUN npm install
+EXPOSE 3000
+CMD ["node", "http/server.ts"]

@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: ec
+      POSTGRES_PASSWORD: ec
+      POSTGRES_DB: ec_framework
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./../ec_framework/runtime_go/internal/store/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+  runtime:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.runtime
+    depends_on:
+      - postgres
+    environment:
+      RUNTIME_STORE_BACKEND: ${RUNTIME_STORE_BACKEND:-memory}
+      POSTGRES_DSN: ${POSTGRES_DSN:-postgres://ec:ec@postgres:5432/ec_framework?sslmode=disable}
+    ports:
+      - "8080:8080"
+
+  entry-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.entry
+    depends_on:
+      - runtime
+    ports:
+      - "3000:3000"

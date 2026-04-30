@@ -1,0 +1,9 @@
+FROM golang:1.24 AS build
+WORKDIR /app
+COPY ec_framework/runtime_go /app
+RUN go build -o /ecd ./cmd/ecd
+
+FROM debian:bookworm-slim
+COPY --from=build /ecd /usr/local/bin/ecd
+EXPOSE 8080
+CMD ["/usr/local/bin/ecd"]

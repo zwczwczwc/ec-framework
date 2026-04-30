@@ -1,0 +1,49 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Docker Compose YAML files
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Go source files
+*.go text eol=lf
+
+# TypeScript / JavaScript
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.jsx text eol=lf
+*.json text eol=lf
+*.mjs text eol=lf
+
+# Shell scripts
+*.sh text eol=lf
+
+# Markdown and documentation
+*.md text eol=lf
+*.txt text eol=lf
+
+# CSS / HTML
+*.css text eol=lf
+*.html text eol=lf
+
+# SQL files
+*.sql text eol=lf
+
+# Lock files (treat as binary to avoid merge conflicts)
+package-lock.json binary
+yarn.lock binary
+pnpm-lock.yaml binary
+go.sum binary
+
+# Images and binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text eol=lf
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
